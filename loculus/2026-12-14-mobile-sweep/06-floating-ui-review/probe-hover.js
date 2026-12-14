@@ -1,0 +1,20 @@
+const { chromium, devices } = require('playwright');
+(async () => {
+  const b = await chromium.launch();
+  const p = await (await b.newContext({ ...devices['Pixel 7'] })).newPage();
+  await p.goto('https://pathoplexus.org/zika/search', { waitUntil: 'networkidle' });
+  await p.waitForTimeout(800);
+  const el = p.locator('[data-tooltip-id=":r1R6lr:"]').first();
+  await el.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  await p.waitForTimeout(300);
+  const bb = await el.boundingBox();
+  console.log('bbox', JSON.stringify(bb));
+  await p.touchscreen.tap(bb.x + bb.width / 2, bb.y + bb.height / 2);
+  await p.waitForTimeout(600);
+  console.log('after touch tap, tooltips in DOM:', await p.evaluate(() => [...document.querySelectorAll('.react-tooltip')].map(t => t.id + ':' + t.className.includes('__show')).join(', ')));
+  await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2);
+  await p.waitForTimeout(600);
+  console.log('after mouse hover, tooltips:', await p.evaluate(() => [...document.querySelectorAll('.react-tooltip')].map(t => t.id + ':' + t.className.includes('__show') + ':' + JSON.stringify(t.getBoundingClientRect())).join(', ')));
+  await p.screenshot({ path: 'shots/probe-hover.png' });
+  await b.close();
+})();

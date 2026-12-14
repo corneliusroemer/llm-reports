@@ -1,0 +1,45 @@
+Driven by `07-input-fonts-tap-targets/mobile-ui-checks.js` (checks, reusable) and `07-input-fonts-tap-targets/aggregate.js` (per-component roll-up of `data/*.json`). Search form opened via `--open-search`; open-state confirmed by `07-input-fonts-tap-targets/verify-open.js`.
+
+# 07: input font sizes (iOS focus zoom), tap targets, viewport meta
+
+Scope: pathoplexus.org, read-only. Landing `/`, organisms `/zika /mpox /cchf /ebola-sudan`, search `/zika/search /mpox/search /cchf/search /rsv-a/search` (form opened), sequence detail `/seq/PP_0081VV4.3 /seq/PP_0080F27.1`, docs `/docs /docs/how-to/upload-sequences /docs/how-to/create-account`, login `/auth/login` (appearance only). Devices: Pixel 7 (412), iPhone 13 profile on Chromium (390, approximation: no WebKit), 360x740 Android. Raw per-page JSON: `07-input-fonts-tap-targets/data/{pixel7,iphone13,android360}-{static,search-open}.json`.
+
+## Findings
+
+| id | sev | page + URL | device(s) | symptom | measured evidence | root cause | suggested fix | issue |
+|---|---|---|---|---|---|---|---|---|
+| T1 | high | every page, header accession search: `form[nav-accession-search-form]` input "Enter an accession or accession.version" (e.g. https://pathoplexus.org/zika/search) | all three | iOS Safari zooms the page on focus (computed font-size < 16px). The header search is on every page. | font-size 14px on all 3 devices; 42 input instances across the runs | `website/src/components/Navigation/AccessionSearchBox.tsx:98` (`text-sm`) | Use `text-base sm:text-sm` on the input (16px on mobile, unchanged from md up). | new |
+| T2 | med | search form, all organisms: text, multi-choice, mutation, select inputs; `TextField` floating labels | all three | Same iOS focus zoom in the search form once opened. | 14px on every field: TextField 14px (75+ instances), MutationField 14px, MultiChoice input 14px, Organism `<select>` 14px | `website/src/components/SearchPage/fields/TextField.tsx:173`; `fields/MutationField.tsx:109`; `fields/MultiChoiceAutoCompleteField.tsx:143`; `website/src/components/common/Select.tsx:6`; `website/src/components/Navigation/OrganismSubmenu.astro:60` (organism select) | `text-base sm:text-sm` on each (or one shared class). | new |
+| T3 | med | date range inputs (`sampleCollectionDateRange-from/-to`, rsuite picker) | all three | Same iOS focus zoom. | 14px; 48 instances of `div[picker]` containers (the inputs inside) | rsuite default CSS; `website/src/styles/base.css:184-190` (`.rs-input`, `.rs-picker input`) only set background and case, not size. Unverified exact override point. | Add `.rs-picker input, .rs-input { font-size: 16px }` under a `max-width: 639px` media query in base.css. | new |
+| T4 | med | search results, table row checkbox (`tr[sequence-row] input`) | all three | 16x16 checkbox, the only per-row selection control. Tap targets ~16px with ~4px gaps. | 2400 instances (aggregated over runs); 16x16 | `website/src/components/SearchPage/Table.tsx:355-357` (`w-4 h-4`, `pointer-events-none`; the row is the hit area) | Make the whole row cell the tap area (label or `td` onClick) with min 24px, or enlarge via padding. | new |
+| T5 | med | search results, sequence accession links `td[aria-label="SearchResult"] a` | all three | Link boxes are 17px tall inside 32px rows, adjacent rows have ~0 gap. | 94x17 typical, 2400 instances (aggregated) | `website/src/components/SearchPage/Table.tsx:368` (aria-label), `:116` (`truncate inline-block align-top`) | Add `py-2 -my-2` (or a padded wrapper) to reach 24px height without changing layout. | new |
+| T6 | low | header/nav: "Switch organism" button (20x20), "Search" submit (20x20), "Pathoplexus" logo link (97x20), "Open main menu" fine (48x48) | all | Small icon/text targets in the header. | 20x20 buttons, 42 instances across pages | `website/src/components/Navigation/` (`nav[aria-label="Organism navigation"]` buttons, `form[nav-accession-search-form]` submit) | Pad to 24px minimum (`p-1` on the 20px icon). | new |
+| T7 | low | search form: "Add search fields" button 136x20, "Advanced options" 141x20, "Reset" 58x20 | all | Text-button targets 20px tall. | 72 instances (aggregated) | `website/src/components/SearchPage/SearchForm.tsx:308-321` (`hover:underline` Buttons, no vertical padding) | Add `py-1` (24px) or `min-h-6`. | new |
+| T8 | low | footer and docs link lists (`body>p a` "Open Data", `li a` "Pathoplexus Values", "Edit this page") | all | Inline-block text links around 19px tall, 4 to 8px apart. | 69 + 49 + 9 instances | footer/docs layout (not traced in source) | `py-1` on link list items (24px). | new |
+| T9 | low | organism navigation list in the mobile menu `div.ml-4.space-y-1` | all | Items are 36px tall with 4px gaps. WCAG 2.2 AA (2.5.8) passes because targets are over 24px and the spacing exception applies. Under 44px (AAA 2.5.5) fails. | 672 near pairs at 4px | `website/src/components/Navigation/` organism submenu (`space-y-1`, `py-1.5`) | Optional: `py-2.5` to reach 44px. | new |
+| T10 | low | pagination `nav[aria-label="pagination"]` | all | Page-number buttons 32px, gaps about 4px. Passes 24px rule, fails 44px. | 111 near pairs | `website/src/components/SearchPage/` pagination controls (32x32 buttons) | Optional: 40-44px buttons on mobile. | new |
+| T11 | med | `/auth/login?returnTo=%2F` (Keycloak login, external theme) | all | Document is wider than the viewport: the page scrolls sideways and zooms out on a phone. Appearance-only check, no interaction. | scrollWidth 432 vs 412 (Pixel 7), 410 vs 390 (iPhone 13), 380 vs 360 (360). Viewport meta `width=device-width, initial-scale=1` | Keycloak theme, not in `/home/user/loculus/website`. Element not identified; the `#kc-form-login` and `#kc-registration` blocks are candidates (unverified). | Find the Keycloak login theme in the Loculus repo and the element whose right edge passes 412px. | unknown (not checked for existing issues) |
+
+Notes on the aggregated numbers: the search-page counts are dominated by table rows (about 480 rows per page), so per-page totals are high on every search page. On a search page, 208 of 261 targets are under 24px and 252 under 44px (Pixel 7). Use the per-component table above, not the raw totals.
+
+## Checked, no problem
+
+- `<meta name="viewport">` is `width=device-width` on every page (`website/src/layouts/BaseLayout.astro:60`). No `maximum-scale`, no `user-scalable=no`. Pinch-zoom is not blocked.
+- No page-wide horizontal overflow on landing, organism, search (form open), sequence detail or docs pages at 360, 390 or 412px. `scrollWidth == innerWidth` in all runs. (The known tooltip case in the brief is not re-tested here.)
+- Search form opening: "Modify search query" (380x40 on Pixel 7) opens the off-canvas panel (`translate-y-full` to `translate-y-0`, verified in `07-input-fonts-tap-targets/verify-open.js`). Its 40px height is fine.
+- Hamburger "Open main menu" button is 48x48. Pagination arrows are 34x32. Both pass 24px.
+- Sequence detail pages: 2 of 4 visible fields are 16px or more; the other two are not identified. See "Couldn't check".
+- Inputs with 16px or more: none found on search or organism pages (so the 14px class is the whole issue, not a global rule). No `input`/`select` font-size rule exists in `website/src/styles/base.css`; `@tailwindcss/forms` (strategy base) sets 16px, but `text-sm` utilities override it.
+
+## Couldn't check
+
+- iOS focus zoom itself: no WebKit is installed (brief rule), so the 16px rule is applied from the known iOS Safari behaviour, not observed. The iPhone 13 profile ran on Chromium.
+- Closed search form: the off-canvas panel is `translate-y-full`, not `display:none`, so `checkVisibility` counts it as visible. Search pages were run with the form open, so this does not affect them. Organism and landing counts may include hidden-panel fields and targets. Not quantified. Fix in `mobile-ui-checks.js`: exclude elements inside a `translate-y-full` ancestor.
+- Sequence detail: `/seq/PP_0081VV4.3` and `PP_0080F27.1` run; a cchf (multi-segment) detail page was not located. The 2 unidentified fields on those pages are not identified.
+- Pairwise spacing: only pairs with a 4-8px gap or overlap are flagged, nested pairs are excluded. Tooltip-open states (the known `table-tip`) were not exercised here.
+- Keycloak login: appearance only, no interaction, per the brief.
+- Existing issues: `gh api search/issues` for "mobile input zoom", "tap target mobile", "accession search mobile" and "viewport zoom mobile search" returned no matches (empty result). Not a full search.
+
+## Reusable script
+
+`07-input-fonts-tap-targets/mobile-ui-checks.js`: `node mobile-ui-checks.js --device pixel7|iphone13|android360 [--open-search] [--out f.json] /path ...`. Outputs font-size of visible fields, tap-target sizes (24/44 thresholds, checkbox sizes use the wrapping label box), near/overlap pairs under 8px, viewport meta and scroll width. Seed for a Playwright mobile test: assert `fields.filter(f => f.fontSize < 16).length === 0` on the accession and search pages once T1/T2 are fixed.

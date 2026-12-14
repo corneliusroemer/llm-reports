@@ -1,0 +1,46 @@
+# 04 Sequence detail pages on pathoplexus.org, mobile sweep (2026-12-14)
+
+Drove with: `04-sequence-details/measure.js` (matrix via `04-sequence-details/runall.sh`, output in `04-sequence-details/results/*.json`, screenshots in `04-sequence-details/shots/`), plus `04-sequence-details/menushot.js` (INSDC menu open state). Summaries: `04-sequence-details/compact.py`.
+
+Pages: `/seq/PP_0081VV4.3` (zika, zika1), `/seq/PP_0080F27.1` (zika, long affiliations, zika2), `/seq/PP_000PTZV.3` (cchf, 3 segments L/M/S, cchf), `/seq/PP_000SPJP.1` (mpox, mpox).
+Devices: Pixel 7 (412px, Chromium), iPhone 13 (390px, Chromium; WebKit not installed, so an approximation), Android 360x740 dsf 3. Matrix: 4 pages x 3 devices = 12 runs, 0 uncaught page errors.
+
+Method: per state, `document.documentElement.scrollWidth` vs `innerWidth` and `visualViewport.scale`, plus the offending element list. States covered: initial load, each of the 3 sequence tabs, every non-disabled gene/segment option, Show more (authors, mutation lists, first 3 per page), the data-use-terms "(history)" dialog, and each INSDC/BioProject/BioSample link menu opened and closed.
+
+## Findings
+
+| id | sev | page + URL | device(s) | symptom | measured evidence | root cause | suggested fix | issue |
+|---|---|---|---|---|---|---|---|---|
+| S4-1 | high | `/seq/PP_0081VV4.3`, `/seq/PP_000PTZV.3`, `/seq/PP_000SPJP.1` (any record with a linkWithMenu accession: INSDC, BioProject, BioSample, GCA) | Pixel 7, iPhone 13, Android 360 | Opening the "▼" dropdown next to an accession opens a menu that runs past the right edge. The document widens and the page zooms out until the menu closes. The same mechanism as the known table-tooltip bug. | Pixel 7, zika1: menu right = 449 (INSDC), 463 (BioProject), 454 (BioSample) against innerWidth 412. docScrollW rises 412 to 449-463 and `visualViewport.scale` drops to 0.918 while open (menushot.js). Back to 412/1.0 after Escape. cchf INSDC menu right 445-448 (Pixel 7), 444-448 (iPhone 13). mpox INSDC right 449. 360px: right 394-400. zika2 (PP_0080F27.1) has no such menu, so no overflow. Screenshot: `04-sequence-details/shots/pixel7-zika1-insdc-menu-open.png`. | `website/src/components/SequenceDetailsPage/LinkWithMenuComponent.tsx:37` (`Menu as='div' className='relative inline-block'` sits at the arrow, at the right of the accession) and `:41` (`MenuItems className='absolute left-0 ... w-48'`). A 192px panel opened from an arrow near the right of the value column overflows the viewport. | Anchor the panel to the value column (or the start of the accession) instead of the arrow, or flip it with `right-0` when near the edge, and cap it with `max-w-[min(12rem,calc(100vw-2rem))]`. Headless UI `anchor='bottom start'` with a portal would also work. | new (searched "LinkWithMenu mobile", "INSDC accession dropdown", "sequence details mobile": nothing relevant) |
+| S4-2 | low | all four records, all tabs | all | The viewer's 100-column lines scroll horizontally inside the text area. This is contained (no page overflow), but a phone shows about 19-24 characters at a time. | textarea scrollWidth 972 vs clientWidth 182 (360px) / 234 (412px). Scroller (`h-80 overflow-auto`) has scrollWidth = clientWidth, so no spill. | `SequencesDisplay/SequenceViewer.tsx:11` (`LINE_LENGTH = 100`), `common/FixedLengthTextViewer.tsx:54` (`whitespace-pre`) | Usability only. Could keep 100 but allow wrapping on narrow screens, or leave as is. Not a bug per se. | new |
+| S4-3 | low | all sequence pages (tab dropdowns); site header "Browse data" select | all | Styled selects use 14px text, so iOS Safari will zoom the page on focus. | Computed `font-size: 14px` on the gene/segment `<select>` (314x40 at Pixel 7) and on the header "Browse data" `<select>`. Not testable in Chromium (no iOS zoom emulation). | `components/common/Select.tsx:6` (`text-sm` in `styledSelectClasses`), used by `SequencesDisplay/SequencesContainer.tsx` `SegmentDropdown` and `GeneDropdown` (`Select styled`). Header: `components/Navigation/OrganismSubmenu.astro:60` (`text-sm`). | Use `text-base` (16px) on mobile and `sm:text-sm` above, in both places. | new (no issue match for "select font-size 16px iOS zoom") |
+| S4-4 | low | all tabbed records | 360, 390, 412 | The three sequence tabs wrap onto three separate rows instead of one bar (flex-wrap). No overflow, but the active tab's joined bottom border looks broken on the stacked layout. Tab height is 40px (h-10). | `tabs rows=3` in every run. Tab rights 328-338px. | `components/common/BoxWithTabs.tsx:22` (`tabBase` with `h-10`), `:13` (`flex flex-wrap`). | Cosmetic. Consider horizontal scroll for the tab row, or shorter labels on mobile. | new |
+| S4-5 | low | `/seq/...` header, "(history)" link, "Show more" buttons, link-menu arrows | all | Several tap targets are under 44px tall: "(history)" 55x20, "Show more" 75x20, menu arrows 20x20, Copy/Download 32px tall, tabs 40px. | Measured with `explore2.js` (Pixel 7): "(history)" 55x20, "Show more" 75x20, info/menu buttons 20x20, Copy 82x32, Download 110x32, tabs h 40. | `DataUseTermsHistoryModal.tsx:22` (Button with `underline`, no padding), `SequenceDetailsPage/AuthorList.tsx:64`, `SequenceDetailsPage/MutationBadge.tsx:140`, `LinkWithMenuComponent.tsx:38` (`p-1`, `h-3 w-3`). | Add `py-2 -my-2` (or min-h-11 with negative margin) to these inline buttons so the target grows without moving layout. | new |
+| S4-6 | low | header row of each record (accession + "Version N" + Download menu) | all | The header row's content is 8px wider than its box. It does not widen the document, so it is cosmetic. | Element with `flex justify-between flex-wrap`: sw 356 vs cw 348 (412), 334/326 (390), 304/296 (360). The data-use-terms table on cchf at 360 is 366 wide inside a 328px parent (inside the viewport, tableRight 358). | `SequenceDetailsPage/SequencesDataTableTitle.astro:17`. Likely the `mr-2` on the last inline block in `SequenceEntryHistoryMenu.tsx:81` (`sm:hidden inline-block mr-2`); not traced in code. | Drop the trailing `mr-2` on mobile, or give the row `min-w-0`. | new |
+| S4-7 | info | version picker on mobile | all | Mobile version link ("Version N" / "Previous version") is a plain text link (`sm:hidden`), not the desktop dropdown. I did not tap it. | Desktop menu hidden (`hidden sm:inline-block`); mobile link measured width 0 on desktop-only layout. | `SequenceDetailsPage/SequenceEntryHistoryMenu.tsx:28`, `:81-82`. | Related open issue #4690 (mobile version picker only responds to taps on the accession text). | #4690 (related, not re-reported) |
+
+Note on S4-1 and the document width: the off-canvas hamburger drawer (`.fixed w-64 ... right:668` in rect terms) is excluded from overflow counts. Its `scrollWidth` contribution is zero, so `documentElement.scrollWidth` stays 412. Rect-based checks without that exclusion give false positives.
+
+## Checked, no problem
+
+- Base page at 360, 390 and 412px: `docScrollW == innerWidth`, scale 1 in every snapshot (12 runs, all states). No element leaves the viewport except inside the menus in S4-1.
+- Metadata rows: `grid-cols-[9rem_minmax(0,1fr)]` plus `wrap-break-word` wraps long values (URLs, accession lists, long affiliations on PP_0080F27.1). Zero offenders on zika2 at 360 and 412.
+- Authors: long author list "Show more" toggles at all widths, no overflow (`showMore` tapped on zika1, cchf x3, mpox x3).
+- Sequence viewer tabs: unaligned, aligned, and amino acid tab contents render for every gene/segment option (cchf: L/M/S, RdRp/GPC/NP) with no page overflow.
+- Data-use-terms "(history)" dialog (`DataUseTermsHistoryModal`): renders centered, fits 390-412px wide (screenshot `shots/pixel7-zika1-dataUseHistory.png`), closes on Escape.
+- Headless UI Menu for accession links: panel opens and closes correctly, only the overflow in S4-1 is at fault.
+- Download FASTA / TSV links: 200px wide, fit (right 332-384). Not clicked, so no download was started.
+- Console: no uncaught page errors in any of the 12 runs.
+- Multi-segment cchf: segment dropdown (L/M/S) and each unaligned and aligned segment render with no overflow.
+
+## Couldn't check
+
+- iOS Safari behaviour (zoom on select focus in S4-3, 100vh, tap delay). WebKit is not installed. The iPhone 13 run is Chromium with an iPhone profile.
+- Tooltips and info icons: `[data-tooltip-id]` count is 0 on all four pages, so nothing to tap. Looked for it, none found.
+- Revoked / revised notices, citation box ("Cited in"), and SequencesBanner: none present on these four records. Not seen, not tested.
+- Copy and Download buttons (viewer): not clicked, because they copy to the clipboard or start a file download.
+- Desktop version-history dropdown: hidden on mobile. The mobile version link was not tapped, so the tap region of #4690 was not measured here.
+- Long insertion/deletion lists: no record with a long mutation list was chosen. Show more on mutation lists was tapped only on cchf (first 3 of 6 buttons, no overflow). mpox and zika lists not confirmed present.
+- Tap-target sizes from explore2.js only (Pixel 7 zika page). `measure.js` `smallButtons` came back empty because these pages have no `<main>` element. The table in S4-5 is from the explore run.
+
+Incidental (non-mobile) findings: `04-sequence-details-incidental.md`.

@@ -1,0 +1,20 @@
+const { chromium, devices } = require('playwright');
+(async () => {
+  const b = await chromium.launch();
+  const p = await (await b.newContext({ ...devices['Pixel 7'] })).newPage();
+  await p.goto('https://pathoplexus.org/zika/search', { waitUntil: 'networkidle' });
+  await p.waitForTimeout(1000);
+  const report = async (label) => console.log(label, await p.evaluate(() => [...document.querySelectorAll('[role="tooltip"], .react-tooltip')].map(t => `${t.id}:${t.className.slice(0,80)}`)));
+  const cell = p.locator('td [data-tooltip-id="table-tip"]').first();
+  await cell.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  const bb = await cell.boundingBox();
+  await p.mouse.move(bb.x + 5, bb.y + 5); await p.waitForTimeout(700);
+  await report('table cell hover:');
+  await p.mouse.move(1, 1); await p.waitForTimeout(700);
+  const lab = p.locator('[data-tooltip-id="strict-tooltipsampleCollectionDateRange"]').first();
+  await lab.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  const lb = await lab.boundingBox();
+  await p.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2); await p.waitForTimeout(700);
+  await report('strict label hover:');
+  await b.close();
+})();

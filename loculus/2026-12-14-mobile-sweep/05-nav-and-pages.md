@@ -1,0 +1,43 @@
+# 05 nav and pages: mobile sweep (pathoplexus.org)
+
+Scripts (in `05-nav-and-pages/`): `overflow.js` (66 page/width combos, data in `overflow.json`, log `overflow.log`), `nav-interact.js` (menu, scroll lock, tap sizes, accession box; log `nav-interact.log`), `docs-check.js` (first 30 `/docs/` pages plus about, group, contact, API, zika; log `docs-check.log`), `login-probe2.js` (Keycloak page), `wide-probe.js` (finds elements widening a page; used for `/group/2080` and `/docs/how-to/upload-raw-reads`), `metadataformat-probe.js`. Devices: Chromium with `isMobile` at 360, 390 and 412 px (no WebKit, so iPhone results are Chromium approximations). Read-only; nothing logged in or submitted.
+
+Measurement: `scrollWidth` against the requested width (not `innerWidth`, which grows with overflow). The sandwich menu's closed off-canvas panel makes about 89 "offenders" per page, but it does not change `scrollWidth`, so it is ignored.
+
+## Findings
+
+| id | sev | page + URL | devices | symptom | evidence | root cause | suggested fix | issue |
+|---|---|---|---|---|---|---|---|---|
+| F1 | med | Group page `https://pathoplexus.org/group/2080`, "Cumulative submissions over time" card | 360, 390, 412 | Page scrolls sideways; the chart card is wider than the screen | scrollW 428 / 429 / 428 at 360 / 390 / 412. Card is 380 px wide at 360 (48 to 428): 300 px canvas plus `px-10` (80 px). | `website/src/components/User/GroupPage.tsx:260` (card `max-w-2xl mx-auto px-10`), canvas from `website/src/components/User/CumulativeSubmissionsChart.tsx:133-134` (`responsive`, `maintainAspectRatio:false`). Likely the canvas min-content (300 px) forces the shrink-to-fit card wider. Not confirmed by a code change. | Let the chart wrapper shrink (`min-w-0 w-full` on the card or chart container), and use `px-4 sm:px-10` on the card. | new |
+| F2 | med | Docs "Upload raw reads" `https://pathoplexus.org/docs/how-to/upload-raw-reads` (metadata table) | 360, 390, 412 | Page scrolls sideways; a table is not inside a scroller | scrollW 475 / 476 / 475. Table `right=475 w=426` at 360. | `website/src/components/OrganismMetadataTable/OrganismMetadataTable.tsx:398` (`table-auto ... w-full`, no `overflow-x-auto` wrapper; cells `px-4` with long example values). | Wrap in `<div className='overflow-x-auto'>`, or let long example cells wrap (`break-words`). | new |
+| F3 | med | Login page `https://pathoplexus.org/auth/login` (Keycloak at `authentication.pathoplexus.org`) | 360, 390, 412 | Page scrolls sideways by 20 px | scrollW 380 / 410 / 432 for requested 360 / 390 / 412. `#kc-info` and `#kc-info-wrapper` span left -20 to right +(width+20). Login form itself looks normal (screenshot `05-nav-and-pages/login-390-kc.png`). | `keycloak/keycloakify/src/login/Template.tsx:176-177` (`kcSignUpClass`, `kcInfoAreaWrapperClass`). The CSS for these classes is in the Keycloakify/login-pf base theme, not in this repo, so the exact rule is unknown. | Override `.kcSignUpClass` / `.kcInfoAreaWrapperClass` in the theme with `width:100%; margin:0` (or `overflow-x:hidden` on the container). | new |
+| F4 | med | Every docs page with the "Search documentation..." box (e.g. `/docs/`, `/docs/concepts/accession`) | 360, 390, 412 | Focusing the docs search zooms iOS Safari in | computed font-size 14 px (widths 246 to 298 px) on every docs page run in `docs-check.js` (about 110 page-width runs); threshold 16 px | `website/src/components/Navigation/DocsSearch.tsx:100` (`text-sm`) | `text-base` below the `sm` breakpoint (`text-base sm:text-sm`) | new (not searched) |
+| F5 | med | Header accession box, inside the sandwich menu (every page) | 360, 390, 412 | Focusing the accession field zooms iOS Safari in | font-size 14 px, input 180 px wide; focus confirmed with a tap. The input is in the menu, not the header on mobile (header `lg:flex` hidden). | `website/src/components/Navigation/AccessionSearchBox.tsx:98` (`text-sm h-10`) | `text-base lg:text-sm` | new (not searched) |
+| F6 | med | Contact page `https://pathoplexus.org/contact` (name, email, subject, description, captcha fields) | 360, 390, 412 | Focusing the contact form zooms iOS Safari in | font-size 15 px on all five fields (name 144, email 145, subject/description 303, captcha 215 px wide) | Source not in `/home/user/loculus` (grep for `captcha` finds nothing), so the file is unknown. | Set field font-size to 16 px or more on mobile in the form's source. | new |
+| F7 | med | Organism section switch (select, all organism pages, e.g. `/zika/search`) | 360, 390, 412 | Focusing the mobile section `<select>` zooms iOS Safari in | font-size 14 px on `organism-navigation-zika` (width 296 to 348 px) | `website/src/components/Navigation/OrganismSubmenu.astro:60` (`text-sm`, `sm:hidden` branch) | `text-base sm:text-sm` | new (not searched) |
+| F8 | low | `https://pathoplexus.org/docs/concepts/metadataformat` | 360 | Page is 6 px wider than the screen | scrollW 366 at 360. The widening element is the organism `<select>` (right 365, width 333). | `website/src/components/OrganismMetadataTable/OrganismMetadataTableSelector.tsx:45` (`<Select>` has no width constraint; width is set by the longest option label) | `w-full max-w-full` on the Select | new |
+| F9 | low | Header and menu tap targets (all pages) | 360, 390, 412 | Small targets: header search icon, the ⇄ switch, logo | Header search icon 20x20 (`AccessionSearchBox.tsx:79` `w-5 h-5`); ⇄ button 20x20 (`OrganismSubmenu.astro` `w-5 h-5`); logo text link 97x20. Menu links are 36 px tall (fine). | `AccessionSearchBox.tsx:76-79`, `OrganismSubmenu.astro` (switch button) | Pad the hit area (`p-2 -m-2`) to 44 px | new |
+
+Incidental (non-mobile) findings are in `05-nav-and-pages-incidental.md`.
+
+## Checked, no problem
+
+- **Sandwich menu** (`SandwichMenu.tsx`): opens as a 256 px panel from the right, over a 50% overlay. Body scroll locks while open (`document.body.style.overflow='hidden'`). A wheel gesture over the overlay leaves `scrollY` at 0. The panel scrolls internally (scrollHeight 1523 vs clientHeight 740 at 360 px). Closes via X and via overlay tap; body overflow restored. No horizontal overflow when open or closed. Hamburger 48x48.
+- **Header** at 360 / 390 / 412: no document overflow.
+- **Organism switcher, desktop `#organism-menu`**: hidden on mobile (`hidden lg:` branch), as designed.
+- **Landing page `/`, `/zika` (redirects to `/zika/search`), `/mpox`, `/cchf`**: no overflow at any width. Organism landing content is the search page, which is covered by the search agent.
+- **About, governance, governance values/EB/SAB/members, legal notice, funding, terms (data-use, open-data, restricted-data), FAQ, news, SeqSets, API docs, 404 page, browse/select-organism**: no document overflow at 360 / 390 / 412.
+- **Docs**: 30 pages in `docs-check.js` (the list is the first 30 `/docs/` links): no overflow except F2 and F8; no `<pre>` blocks overflow their box; no long unbroken words.
+- **Footer**: no overflow. Inline text links are 19 to 20 px tall (e.g. "Open Data" 75x19, "Read more →" 102x20). These are inline prose links, so I did not file them.
+- **Login page**: username and password fields are 16 px, so no iOS zoom. Layout looks normal (screenshot `05-nav-and-pages/login-390-kc.png`). Did not type or submit.
+
+## Couldn't check
+
+- **Real iOS zoom behaviour**: WebKit is not installed. F4 to F7 rest on the 16 px rule and the computed font-size, not an observed zoom.
+- **Organism switch ⇄ on a mobile organism page**: `OrganismSubmenu.astro` ~line 83: when the desktop menu is hidden, the ⇄ dispatches `open-sandwich-menu`, which opens the main menu, not an organism list. Code-read only, not clicked live. Recorded as an incidental item.
+- **"Browse data" dropdown**: not in the mobile header; on mobile "Browse database" appears only in the menu's bottom list and the landing footer. Not tested.
+- **Group pages other than 2080**: not tested. Admin/edit group UI not tested (no login).
+- **Docs pages beyond the first 30**: not checked (`docs-check.js` sliced the list).
+- **Logged-in pages after the Keycloak login**: not checked (no login, per the rules).
+- **Accession box focus, sandwich menu under 100vh / mobile browser chrome**: 100vh not tested (`h-screen` panel, 740 px viewport only).
+- **Existing-issue search**: searched `sandwich menu`, `accession search mobile`, `font-size zoom`, `login page horizontal scroll`, `organism select mobile`, `group page chart`, `docs table overflow`, `contact form zoom`. Only closed or unrelated hits (#7129 eager organism images in the sandwich menu, #1210 mobile organism display). None covers F1 to F9.
